@@ -241,6 +241,9 @@ main{padding:18px 14px 80px}
 .fbar input{flex:1 1 180px;max-width:260px}
 .acct.risk{grid-template-columns:repeat(4,minmax(0,1fr)) 1.4fr}
 @media (max-width:820px){.orow{grid-template-columns:1fr;gap:8px}.orow-act{justify-content:flex-start}.acct.risk{grid-template-columns:repeat(2,minmax(0,1fr))}.acct.risk .formula{grid-column:1/-1}}
+.scards{align-items:start}
+.brow{grid-template-columns:130px minmax(0,1fr) 92px 100px}
+@media (max-width:820px){.brow{grid-template-columns:84px minmax(0,1fr) 78px 84px}}
 </style>
 </head>
 <body>
@@ -640,10 +643,22 @@ function groupBy(list,fn){var m={};list.forEach(function(x){var ks=fn(x);if(!Arr
 function groupRows(groups,avg){return groups.map(function(g){return{label:g.k,val:avg?g.net/g.n:g.net,n:g.n,wr:g.w/g.n}})}
 function byVal(a,b){return b.val-a.val}
 function posType(t){return t.market==='option'?cap(t.dir):cap(t.dir)+' stock'}
-function barRows(rows){
+var statsOpen={};
+function barRows(rows,key,min){
   if(!rows.length)return'<p class="mut">Nothing to show yet.</p>';
-  var mx=Math.max.apply(null,rows.filter(function(r){return!r.sep}).map(function(r){return Math.abs(r.val)}).concat([0.01]));
-  return rows.map(function(r){if(r.sep)return'<p class="k brow-sep">'+r.sep+'</p>';var pos=r.val>=0,w=Math.abs(r.val)/mx*48;return'<div class="brow"'+(r.n<5?' style="opacity:.55"':'')+'><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.label)+'">'+esc(r.label)+'</span><div class="trk"><div class="bar" style="width:'+w+'%;'+(pos?'left:50%;background:var(--win)':'right:50%;background:var(--loss)')+'"></div></div><span class="'+(pos?'win':'loss')+'" style="text-align:right;font-weight:500">'+sMoney(r.val)+'</span><span class="k" title="'+plural(r.n,'trade')+', '+Math.round(r.wr*100)+'% win rate">'+r.n+' · '+Math.round(r.wr*100)+'%</span></div>'}).join('');
+  var MIN=min==null?3:min,LIM=6,real=rows.slice(),small=[],good=real.filter(function(r){return r.n>=MIN});
+  if(good.length){small=real.filter(function(r){return r.n<MIN});real=good}
+  var all=!!statsOpen[key],shown=real;
+  if(!all&&real.length>LIM)shown=real.slice(0,3).concat([{sep:(real.length-6)+' more in between'}],real.slice(-3));
+  var mx=Math.max.apply(null,real.map(function(r){return Math.abs(r.val)}).concat([0.01]));
+  var h=shown.map(function(r){
+    if(r.sep)return'<p class="k brow-sep">'+r.sep+'</p>';
+    var pos=r.val>=0,w=Math.abs(r.val)/mx*48;
+    return'<div class="brow"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.label)+'">'+esc(r.label)+'</span><div class="trk"><div class="bar" style="width:'+w+'%;'+(pos?'left:50%;background:var(--win)':'right:50%;background:var(--loss)')+'"></div></div><span class="'+(pos?'win':'loss')+'" style="text-align:right;font-weight:500">'+sMoney(r.val)+'</span><span class="k" title="'+Math.round(r.wr*100)+'% win rate">'+plural(r.n,'trade')+' · '+Math.round(r.wr*100)+'%</span></div>';
+  }).join('');
+  if(real.length>LIM)h+='<button class="btn link" data-act="statsmore" data-k="'+key+'" style="padding:6px 0 0">'+(all?'Show fewer':'Show all '+real.length)+'</button>';
+  if(small.length)h+='<p class="k" style="margin-top:8px">Under '+MIN+' trades: '+small.map(function(r){return esc(r.label)}).join(', ')+'</p>';
+  return h;
 }
 function colChart(items){
   var mx=Math.max.apply(null,items.map(function(i){return Math.abs(i.val)}).concat([0.01])),W=640,B=78,MAXH=56,slot=(W-16)/items.length,bw=Math.min(52,slot*.5);
@@ -657,29 +672,28 @@ VIEWS.stats=function(){
   var list=closedIn(),S=tstats(list);
   var h='<div class="top"><div><h1>Stats</h1><p class="sub">'+S.n+' closed '+(S.n===1?'trade':'trades')+' · '+periodLabel()+' · P/L is before fees</p></div>'+periodBar()+'</div>';
   if(!S.n)return h+'<div class="panel empty"><h2>No closed trades yet</h2><p>Stats appear once you have closed trades. Setup, emotion, tags and the plan check are what make them useful.</p><button class="btn primary" data-go="form">New trade</button></div>';
-  if(S.n<20&&!closedNotices.small)h+='<div class="callout"><span>Only '+S.n+' closed '+(S.n===1?'trade':'trades')+' so far. Treat these patterns as hints until you have about 20. Groups under 5 trades are dimmed.</span>'+dismissBtn('small')+'</div>';
+  if(S.n<20&&!closedNotices.small)h+='<div class="callout"><span>Only '+S.n+' closed '+(S.n===1?'trade':'trades')+' so far. Treat these patterns as hints until you have about 20. Groups under 3 trades are listed at the bottom of each card.</span>'+dismissBtn('small')+'</div>';
   h+='<div class="panel strip"><div><p class="k">Profit factor</p><p class="big">'+(S.pf==null?'—':S.pf.toFixed(2))+'</p></div><div><p class="k">Expectancy per trade</p><p class="big '+(S.exp>=0?'win':'loss')+'">'+sMoney(S.exp)+'</p></div><div><p class="k">Avg win / avg loss</p><p class="big2" style="margin-top:2px;white-space:nowrap">'+(S.avgWin==null?'—':money(S.avgWin))+' / '+(S.avgLoss==null?'—':money(S.avgLoss))+'</p></div><div><p class="k">Max drawdown</p><p class="big '+(S.dd>0?'loss':'')+'">'+(S.dd>0?'-':'')+money(S.dd)+'</p></div><div title="Total commissions and fees on the closed trades in this period"><p class="k">Fees paid</p><p class="big '+(S.fees>0?'loss':'')+'">'+(S.fees>0?'-':'')+money(S.fees)+'</p><p class="k">P/L after fees '+sMoney(S.net-S.fees)+'</p></div></div>';
   var order={'Followed':0,'Off plan':1,'Not set':2};
   var pg=groupRows(groupBy(list,function(x){return x.t.followed===true?'Followed':x.t.followed===false?'Off plan':'Not set'}),true).sort(function(a,b){return order[a.label]-order[b.label]});
-  var emo=groupRows(groupBy(list,function(x){return x.t.emotion})).sort(byVal);
-  var set=groupRows(groupBy(list,function(x){return x.t.setup})).sort(byVal);
+  var emo=groupRows(groupBy(list,function(x){return x.t.emotion}),true).sort(byVal);
+  var set=groupRows(groupBy(list,function(x){return x.t.setup}),true).sort(byVal);
   var mis=groupRows(groupBy(list,function(x){return x.t.tags||[]})).sort(function(a,b){return a.val-b.val});
-  var tick=groupRows(groupBy(list,function(x){return x.t.symbol})).sort(byVal);
-  if(tick.length>12)tick=tick.slice(0,6).concat([{sep:'Best 6 above · worst 6 below · '+(tick.length-12)+' more in between'}],tick.slice(-6));
-  var pos=groupRows(groupBy(list,function(x){return posType(x.t)})).sort(byVal);
-  var sub='Net PnL · trades · win rate';
+  var lost=mis.filter(function(m){return m.val<0}),kept=mis.length-lost.length;
+  var tick=groupRows(groupBy(list,function(x){return x.t.symbol}),true).sort(byVal);
+  var pos=groupRows(groupBy(list,function(x){return posType(x.t)}),true).sort(byVal);
+  var sub='Average PnL per trade · trades · win rate';
   var wdg=groupBy(list,function(x){return DAYN[new Date(x.c.openDate+'T12:00:00').getDay()]}),wmap={};wdg.forEach(function(g){wmap[g.k]=g});
   var wdays=['Mon','Tue','Wed','Thu','Fri'].concat(wmap.Sat?['Sat']:[]).concat(wmap.Sun?['Sun']:[]);
-  var wd=wdays.map(function(d){return wmap[d]?{label:d,val:wmap[d].net,n:wmap[d].n}:{label:d,val:0,n:0}});
+  var wd=wdays.map(function(d){return wmap[d]?{label:d,val:wmap[d].net/wmap[d].n,n:wmap[d].n}:{label:d,val:0,n:0}});
   var tdg=groupBy(list,function(x){return timeBucket(x.c.ex[0].time)}),tmap={};tdg.forEach(function(g){tmap[g.k]=g});
-  var tb=['Pre','9:30','10','11','12–2','2–4','After'].filter(function(k){return tmap[k]||['9:30','10','11','12–2','2–4'].indexOf(k)>-1}).map(function(k){return tmap[k]?{label:k,val:tmap[k].net,n:tmap[k].n}:{label:k,val:0,n:0}});
+  var tb=['Pre','9:30','10','11','12–2','2–4','After'].filter(function(k){return tmap[k]||['9:30','10','11','12–2','2–4'].indexOf(k)>-1}).map(function(k){return tmap[k]?{label:k,val:tmap[k].net/tmap[k].n,n:tmap[k].n}:{label:k,val:0,n:0}});
   function card(title,note,body){return'<div class="panel card"><h2>'+title+'</h2><p class="k" style="margin:-6px 0 8px">'+note+'</p>'+body+'</div>'}
-  h+='<div class="scards">'+
-    card('Plan followed or not','Average PnL per trade · trades · win rate',barRows(pg))+card('Cost of each mistake','Net PnL of trades with the tag · trades · win rate',barRows(mis))+
-    card('By setup',sub,barRows(set))+card('By emotion',sub,barRows(emo))+
-    card('By ticker',sub,barRows(tick))+card('By position type',sub,barRows(pos))+
-    card('By weekday','Net PnL, by the day you entered','<div class="svgbox colbox">'+colChart(wd)+'</div>')+card('By time of day','Net PnL, by entry time in New York time','<div class="svgbox colbox">'+colChart(tb)+'</div>')+
-    '</div>';
+  function sect(t){return'<p class="grp" style="margin:20px 0 8px">'+t+'</p>'}
+  var misBody=!mis.length?'<p class="mut">No mistakes tagged yet.</p>':lost.length?barRows(lost,'mis',1)+(kept?'<p class="k" style="margin-top:8px">'+plural(kept,'other tag')+" didn't lose money.</p>":''):'<p class="mut">No tagged mistake has lost money in this period.</p>';
+  h+=sect('Discipline')+'<div class="scards">'+card('Plan followed or not',sub,barRows(pg,'plan'))+card('Cost of each mistake','Total PnL of trades with the tag · trades · win rate',misBody)+'</div>';
+  h+=sect('Patterns')+'<div class="scards">'+card('By setup',sub,barRows(set,'set'))+card('By emotion',sub,barRows(emo,'emo'))+card('By ticker',sub,barRows(tick,'tick'))+card('By position type',sub,barRows(pos,'pos'))+'</div>';
+  h+=sect('Timing')+'<div class="scards">'+card('By weekday','Average PnL per trade, by the day you entered','<div class="svgbox colbox">'+colChart(wd)+'</div>')+card('By time of day','Average PnL per trade, by entry time in New York time','<div class="svgbox colbox">'+colChart(tb)+'</div>')+'</div>';
   return h;
 };
 
@@ -1302,6 +1316,7 @@ ACT.logoup=function(b){
 ACT.logorm=function(){var old=state.brand;state.brand={logo:'',at:Date.now()};save();render();toast('Logo removed',function(){state.brand={logo:old.logo,at:Date.now()};save();render()})};
 ACT.syncnow=function(){if(window.syncNow){window.syncNow();toast('Syncing…')}};
 ACT.acfilter=function(b){acct.filter=b.dataset.v;render()};
+ACT.statsmore=function(b){statsOpen[b.dataset.k]=!statsOpen[b.dataset.k];render()};
 ACT.acmonth=function(b){var m=b.dataset.m,cur=nyNow().date.slice(0,7),open=m in acct.open?acct.open[m]:m===cur;acct.open[m]=!open;render()};
 document.addEventListener('click',function(e){
   var g=e.target.closest('[data-go]');

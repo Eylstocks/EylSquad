@@ -1576,7 +1576,7 @@ window.wlPlanFor=function(sym,onReady){
   var r=wl.rows.find(function(x){return x.ticker===String(sym||'').trim().toUpperCase()});
   return r&&wlPick(r)==='add'&&String(r.waiting||'').trim()?r.waiting.trim():null;
 };
-function wlDay(){var t=today();if(!wl.day||wl.day.date!==t)wl.day={date:t,news:'',newsNote:'',newsSrc:'',earn:'',earnNote:'',updatedAt:0};return wl.day}
+function wlDay(){var t=today();if(!wl.day||wl.day.date!==t)wl.day={date:t,news:'',newsNote:'',earn:'',earnNote:'',updatedAt:0};return wl.day}
 /* table order: by group (default) or A-Z; the choice is kept on this device */
 function wlAZ(){return state.settings.wlOrder==='az'}
 function wlList(){
@@ -1589,7 +1589,7 @@ function wlTyping(){var a=document.activeElement;return!!(a&&a.matches&&a.matche
 function wlEnsure(){
   if(wlReady)return wlReady;
   if(storageOK&&!idb)return Promise.resolve();
-  wlReady=wcLoad().then(function(){return dbGet('kv','watchlist')}).then(function(s){wl=wlFromSaved(s)},function(e){console.error('Watchlist load failed',e);wl=wlDefault()}).then(function(){if(view.name==='watchlist')render();wlSync();wlEarnRefresh();newsRefresh()});
+  wlReady=wcLoad().then(function(){return dbGet('kv','watchlist')}).then(function(s){wl=wlFromSaved(s)},function(e){console.error('Watchlist load failed',e);wl=wlDefault()}).then(function(){if(view.name==='watchlist')render();wlSync();wlEarnRefresh()});
   return wlReady;
 }
 function wlPersist(){if(wl)wcLive();clearTimeout(wlT);wlT=setTimeout(function(){dbPut('kv','watchlist',wlClone()).catch(function(){});wlSchedule(1500)},400)}
@@ -1665,69 +1665,6 @@ async function wlEarnRefresh(force){
   if(force)toast('Earnings checked'+(changed?' · '+changed+' updated':'')+(failed?' · '+failed+' failed':''));
 }
 
-/* ---------- high-impact US news: Forex Factory's free weekly feed, read once a day, kept on this device ---------- */
-var NEWS_URL='https://nfs.faireconomy.media/ff_calendar_thisweek.json',newsBusy=false;
-function newsWeekStart(d){return addDays(d,-dow(d))}
-function newsNY(iso){
-  var x=new Date(iso);if(isNaN(x))return null;var p={};
-  new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(x).forEach(function(q){p[q.type]=q.value});
-  return{d:p.year+'-'+p.month+'-'+p.day,t:p.hour+':'+p.minute};
-}
-function newsTime(t){if(!t)return'';var h=+t.slice(0,2),m=t.slice(3,5);return((h%12)||12)+(m==='00'?'':':'+m)+(h<12?'am':'pm')}
-/* this week's events, or null when nothing has loaded for this week */
-function newsCache(){var s=state.settings.news;return s&&s.wk===newsWeekStart(today())?s.ev:null}
-function newsOn(d){return(newsCache()||[]).filter(function(e){return e.d===d})}
-/* "8:30am CPI m/m, Core CPI m/m · 2pm FOMC Statement" */
-function newsLine(list){
-  var by={},ord=[];
-  list.forEach(function(e){if(!by[e.t]){by[e.t]=[];ord.push(e.t)}if(by[e.t].indexOf(e.n)<0)by[e.t].push(e.n)});
-  return ord.map(function(t){return(t?newsTime(t)+' ':'')+by[t].join(', ')}).join(' · ');
-}
-/* remaining days this week (today on), one line per day */
-function newsWeek(){
-  var ev=newsCache();if(!ev)return null;
-  var t=today(),days=[];ev.forEach(function(e){if(e.d>=t&&days.indexOf(e.d)<0)days.push(e.d)});
-  return days.sort().map(function(d){return{d:d,txt:newsLine(newsOn(d))}});
-}
-async function newsRefresh(force){
-  var t=today(),s=state.settings;
-  if(newsBusy||!state)return false;
-  if(!force&&(s.newsTry===t||(s.news&&s.news.at===t)))return!!newsCache();
-  newsBusy=true;s.newsTry=t;
-  var ok=false;
-  try{
-    var res=await fetch(NEWS_URL,{cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);
-    var j=await res.json();if(!Array.isArray(j))throw new Error('Unexpected feed');
-    var ev=[];
-    j.forEach(function(x){
-      if(!x||x.country!=='USD'||String(x.impact).toLowerCase()!=='high')return;
-      var w=newsNY(x.date);if(!w)return;
-      ev.push({d:w.d,t:w.t==='00:00'?'':w.t,n:String(x.title||'').trim()});
-    });
-    ev.sort(function(a,b){return(a.d+a.t).localeCompare(b.d+b.t)});
-    s.news={at:t,wk:newsWeekStart(t),ev:ev};s.newsFail='';ok=true;
-  }catch(e){console.warn('News feed not reachable, fill it in by hand:',e);s.newsFail=t}
-  newsBusy=false;save();
-  if(ok&&newsApply()&&view.name==='watchlist'&&!wlTyping())render();
-  else if(view.name==='watchlist'&&!wlTyping())render();
-  return ok;
-}
-/* fills Any major news? for today unless you set it by hand */
-function newsApply(){
-  if(!wl||!newsCache())return false;
-  var d=wlDay();if(d.newsSrc==='manual')return false;
-  var l=newsOn(today()),v=l.length?'Yes':'No',note=newsLine(l);
-  if(d.news===v&&(d.newsNote||'')===note&&d.newsSrc==='auto')return false;
-  d.news=v;d.newsNote=note;d.newsSrc='auto';d.updatedAt=Date.now();wlPersist();return true;
-}
-function newsWeekRow(){
-  var w=newsWeek(),t=today(),body;
-  if(!w)body=state.settings.newsFail===t?'<span class="mut" style="font-size:13px">Couldn\'t load the news feed · fill in today by hand</span>':'<span class="mut" style="font-size:13px">Loading…</span>';
-  else if(!w.length)body='<span class="mut" style="font-size:13px">No more high-impact US news this week</span>';
-  else body=w.map(function(x){return'<span class="pill '+(x.d===t?'warn':'even')+'">'+esc(wlDn(x.d)+' · '+x.txt)+'</span>'}).join('');
-  return'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0"><span style="min-width:150px;font-weight:500">News this week</span><div class="wlew">'+body+'</div></div>';
-}
-
 /* ---------- cloud sync (users/{uid}/watchlist/state) ---------- */
 function wlFs(){return wlFsP||(wlFsP=import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js'))}
 function wlSchedule(ms){clearTimeout(wlSyncT);wlSyncT=setTimeout(wlSync,ms)}
@@ -1759,7 +1696,7 @@ async function wlSync(){
   }catch(e){console.error('Watchlist sync failed (saved on this PC):',e);wlSetCloud('Sync failed, saved on this PC')}
   wlSyncBusy=false;if(wlSyncAgain){wlSyncAgain=false;wlSync()}
 }
-(function(){var orig=window.syncNow;if(typeof orig!=='function')return;window.syncNow=function(){var p=orig.apply(this,arguments);if(wl){wlSchedule(0);wcSchedule(0);wlEarnRefresh();newsRefresh()}else wlEnsure();return p}})();
+(function(){var orig=window.syncNow;if(typeof orig!=='function')return;window.syncNow=function(){var p=orig.apply(this,arguments);if(wl){wlSchedule(0);wcSchedule(0);wlEarnRefresh()}else wlEnsure();return p}})();
 
 /* ---------- cloud sync for day cards: one document per month (cards, day notes, kept results); charts go to images ---------- */
 function wcSchedule(ms){clearTimeout(wcSyncT);wcSyncT=setTimeout(wcSync,ms)}
@@ -1829,14 +1766,13 @@ function wlPatch(r){
   var ap=tr.querySelector('.wlap');if(ap)ap.innerHTML=wlApHtml(r);tr.classList.toggle('wlA',wlAplus(r));
 }
 function wlDayRow(label,k,d){
-  var v=d[k],auto=k==='news'&&d.newsSrc==='auto';
-  return'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0"><span style="min-width:150px;font-weight:500">'+label+'</span><div class="seg">'+['Yes','No'].map(function(o){return'<button class="chip'+(v===o?' on':'')+'" data-act="wldayset" data-k="'+k+'" data-v="'+o+'" aria-pressed="'+(v===o)+'">'+o+'</button>'}).join('')+'</div>'+(v===''?'<span class="pill warn">Not checked yet</span>':'')+(auto?'<span class="k" title="Filled in from Forex Factory\'s high-impact US events. Change it and today stays as you set it.">Auto</span>':'')+(v==='Yes'?'<input data-wlday="'+k+'Note" value="'+esc(d[k+'Note'])+'" placeholder="What is it? e.g. FOMC 2pm" aria-label="'+label+' note" style="flex:1 1 220px;max-width:420px" autocomplete="off">':'')+'</div>';
+  var v=d[k];
+  return'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0"><span style="min-width:150px;font-weight:500">'+label+'</span><div class="seg">'+['Yes','No'].map(function(o){return'<button class="chip'+(v===o?' on':'')+'" data-act="wldayset" data-k="'+k+'" data-v="'+o+'" aria-pressed="'+(v===o)+'">'+o+'</button>'}).join('')+'</div>'+(v===''?'<span class="pill warn">Not checked yet</span>':'')+(v==='Yes'?'<input data-wlday="'+k+'Note" value="'+esc(d[k+'Note'])+'" placeholder="What is it? e.g. FOMC 2pm" aria-label="'+label+' note" style="flex:1 1 220px;max-width:420px" autocomplete="off">':'')+'</div>';
 }
 function wlHelp(){
   var rows=[
     ['Daily routine','Go through each ticker and set Today to Add for the ones you will watch. Setups carry over from day to day; Add resets each morning.'],
     ['Keyboard','↑ ↓ select a row · 1–4 direction · D DBL break · L level · 5–8 at level · W waiting for · A add or remove · Enter or Esc leaves a field.'],
-    ['News','Any major news fills itself in each day from Forex Factory\'s high-impact US events (about the same as Investing.com\'s 3 stars). The rest of the week is listed under it. If you change it by hand, that day stays as you set it. If the feed can\'t be reached, fill it in by hand.'],
     ['Earnings','Green: 2–5 trading days away. Red: today or tomorrow (☀ before the open counts one day earlier). Weekends and market holidays are skipped.'],
     ['Plan result','Worked or Failed says if the setup was right. Taken says if you traded it. Not taken + Worked counts as Missed, Not taken + Failed counts as a Good skip. Taken is set to Yes on its own when you log the trade with Trade taken.'],
     ['Clearing a setup','The morning after a card gets Worked or Failed, that row\'s direction, DBL break, level, at level and plan are cleared. Not yet and Didn\'t trigger carry over. The eraser on a row clears it any time; that day\'s card keeps the plan.'],
@@ -1849,12 +1785,12 @@ function wlHelp(){
 VIEWS.watchlist=function(){
   wlEnsure();
   if(!wl)return'<div class="top"><div><h1>Watchlist</h1></div></div><p class="mut">Loading…</p>';
-  wlAutoClear();newsApply();wcLive();var t=today(),day=wlDay(),list=wlList(),N=wl.rows.length;
+  wlAutoClear();wcLive();var t=today(),day=wlDay(),list=wlList(),N=wl.rows.length;
   if(!list.some(function(r){return r.id===wlUI.sel})){wlUI.sel=list[0]?list[0].id:null}
   function count(fn){return wl.rows.filter(fn).length}
   var nAdd=count(function(r){return wlPick(r)==='add'}),nAp=count(function(r){return wlAplus(r)});
-  var h='<div class="top"><div><h1>Watchlist</h1><p class="sub">'+nAdd+' of '+N+' on today\'s list'+(nAp?' · <span class="win">'+nAp+' A+</span>':'')+'<span id="wlcloud">'+(wlCloud?' · '+esc(wlCloud):'')+'</span></p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="wlearn">Refresh earnings and news</button><button class="btn" data-act="wlcopy" title="Copy a text summary of the day shown below for Discord">'+(wlUI.cq&&wlUI.cq.d===(wlUI.pd||t)?'Copy part '+(wlUI.cq.i+1)+' of '+wlUI.cq.parts.length:'Copy text')+'</button></div></div>';
-  h+='<div class="panel" style="padding:10px 18px;margin-bottom:14px">'+wlDayRow('Any major news?','news',day)+newsWeekRow()+wlEarnRow()+'</div>';
+  var h='<div class="top"><div><h1>Watchlist</h1><p class="sub">'+nAdd+' of '+N+' on today\'s list'+(nAp?' · <span class="win">'+nAp+' A+</span>':'')+'<span id="wlcloud">'+(wlCloud?' · '+esc(wlCloud):'')+'</span></p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="wlearn">Refresh earnings</button><button class="btn" data-act="wlcopy" title="Copy a text summary of the day shown below for Discord">'+(wlUI.cq&&wlUI.cq.d===(wlUI.pd||t)?'Copy part '+(wlUI.cq.i+1)+' of '+wlUI.cq.parts.length:'Copy text')+'</button></div></div>';
+  h+='<div class="panel" style="padding:10px 18px;margin-bottom:14px">'+wlDayRow('Any major news?','news',day)+wlEarnRow()+'</div>';
   h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><div class="seg" role="group" aria-label="Filter">'+[['all','All',N],['today','Today\'s list',nAdd]].map(function(c){return'<button class="chip'+(wlUI.f===c[0]?' on':'')+'" data-act="wlfilter" data-v="'+c[0]+'">'+c[1]+' ('+c[2]+')</button>'}).join('')+'</div>'+
     '<div class="seg" role="group" aria-label="Sort">'+[['group','By group'],['az','A-Z']].map(function(o){var on=(o[0]==='az')===wlAZ();return'<button class="chip'+(on?' on':'')+'" data-act="wlorder" data-v="'+o[0]+'" aria-pressed="'+on+'">'+o[1]+'</button>'}).join('')+'</div></div>';
   h+='<div class="panel tablewrap"><table class="tbl wlt"><thead><tr><th>Ticker</th><th>Earnings</th><th>Direction</th><th>DBL break</th><th>Level</th><th>At level</th><th>Waiting for</th><th>Today</th><th></th></tr></thead><tbody>';
@@ -1921,13 +1857,9 @@ function wlAutoClear(){
 ACT.wlfailclear=function(b){var r=wlById(b.dataset.id);if(!r)return;r.dbl='No';r.level='';r.at='';r.updatedAt=Date.now();wlPersist();render()};
 ACT.wlorder=function(b){state.settings.wlOrder=b.dataset.v==='az'?'az':'';save();render();wlScroll()};
 ACT.wlfilter=function(b){wlUI.f=b.dataset.v;wlUI.sel=null;render()};
-ACT.wlearn=function(){
-  var hasKey=!!(state.settings.fhKey||'').trim();
-  newsRefresh(true).then(function(ok){if(!hasKey)toast(ok?'News updated · add your Finnhub key on the Account page for earnings':"Couldn't load the news, so fill it in by hand")});
-  if(hasKey)wlEarnRefresh(true);
-};
+ACT.wlearn=function(){if(!(state.settings.fhKey||'').trim()){toast('Add your Finnhub key on the Account page first');return}wlEarnRefresh(true)};
 ACT.wleadd=function(b){wlUI.edE=b.dataset.id;wlUI.sel=b.dataset.id;render();var i=document.querySelector('[data-wle="date"][data-id="'+b.dataset.id+'"]');if(i){i.focus();try{i.showPicker()}catch(x){}}};
-ACT.wldayset=function(b){var d=wlDay(),k=b.dataset.k,v=b.dataset.v;d[k]=d[k]===v?'':v;if(d[k]!=='Yes')d[k+'Note']='';if(k==='news')d.newsSrc='manual';d.updatedAt=Date.now();wlPersist();render()};
+ACT.wldayset=function(b){var d=wlDay(),k=b.dataset.k,v=b.dataset.v;d[k]=d[k]===v?'':v;if(d[k]!=='Yes')d[k+'Note']='';d.updatedAt=Date.now();wlPersist();render()};
 ACT.wladd=function(){
   var t=$('[data-wl=ntick]').value.trim().toUpperCase(),g=$('[data-wl=ngrp]').value.trim()||'Other';if(!t)return;
   var same=wl.rows.find(function(x){return x.group.toLowerCase()===g.toLowerCase()});if(same)g=same.group;
@@ -1975,7 +1907,7 @@ document.addEventListener('change',function(e){
 /* typing in a box */
 document.addEventListener('input',function(e){
   var d=e.target.dataset;if(!d||!wl)return;
-  if(d.wlday){var dy=wlDay();dy[d.wlday]=e.target.value;if(d.wlday==='newsNote')dy.newsSrc='manual';dy.updatedAt=Date.now();wlPersist();return}
+  if(d.wlday){var dy=wlDay();dy[d.wlday]=e.target.value;dy.updatedAt=Date.now();wlPersist();return}
   if(d.wlf){var r=wlById(d.id);if(!r)return;wlUI.sel=r.id;r[d.wlf]=e.target.value;r.updatedAt=Date.now();wlPersist();wlPatch(r)}
 });
 /* focusing a box or dropdown highlights its row */
@@ -2079,7 +2011,7 @@ function wcLive(){
     var e=wlEarn(r),snap=c.frozen?{group:r.group,earn:e?wlEarnText(r)+' · '+(e.n===0?'Today':e.n+'d'):'',ecls:e?e.cls:'',added:add}:{group:r.group,dir:r.dir,dbl:r.dbl,level:r.level,at:r.at,aplus:wlAplus(r),plan:r.waiting,earn:e?wlEarnText(r)+' · '+(e.n===0?'Today':e.n+'d'):'',ecls:e?e.cls:'',added:add};
     Object.keys(snap).forEach(function(f){if(c[f]!==snap[f]){c[f]=snap[f];ch=true}});
   });
-  var d=wlDay(),dn={news:d.news||'',newsNote:d.newsNote||'',newsWeek:(newsWeek()||[]).filter(function(x){return x.d>t}).map(function(x){return wlDn(x.d)+' · '+x.txt}),earnNote:d.earnNote||'',earnList:wlEarnWeek().map(function(r){var e=wlEarn(r);return{t:r.ticker+' '+wlEarnText(r),c:e?e.cls:''}}),mkt:wlMkt()};
+  var d=wlDay(),dn={news:d.news||'',newsNote:d.newsNote||'',earnNote:d.earnNote||'',earnList:wlEarnWeek().map(function(r){var e=wlEarn(r);return{t:r.ticker+' '+wlEarnText(r),c:e?e.cls:''}}),mkt:wlMkt()};
   if(JSON.stringify(wc.days[t])!==JSON.stringify(dn)){wc.days[t]=dn;ch=true}
   if(ch)wcSave();
 }
@@ -2249,7 +2181,6 @@ function wcTextParts(d){
   var cards=wcFor(d),day=wc.days[d]||{},head=[],blocks=[];
   head.push('**📋 WATCHLIST · '+wlLongDate(d)+'**');
   head.push('**News:** '+(day.news==='Yes'?'🔴 '+wcEsc(day.newsNote||'Yes'):day.news==='No'?'No major news':'Not checked'));
-  if((day.newsWeek||[]).length)head.push('**Later this week:** '+day.newsWeek.map(wcEsc).join(' | '));
   var el=(day.earnList||[]).map(function(x){return wcEsc(x.t)}).join(' · ');
   head.push('**Earnings this week:** '+(el||'None on watchlist')+(day.earnNote?' · Other: '+wcEsc(day.earnNote):''));
   (day.mkt||[]).forEach(function(m){head.push((m.i||(m.c?'🏖':'⏰'))+' '+m.t)});

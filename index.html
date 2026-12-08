@@ -1579,14 +1579,8 @@ function wlDay(){var t=today();if(!wl.day||wl.day.date!==t)wl.day={date:t,news:'
 /* table order: by group (default) or A-Z; the choice is kept on this device */
 function wlAZ(){return state.settings.wlOrder==='az'}
 function wlList(){
-  var t=today();
   return wl.rows.slice().sort(wlAZ()?function(a,b){return a.ticker.localeCompare(b.ticker)}:wlSort).filter(function(r){
-    var p=wlPick(r);
-    if(wlUI.f==='skipped')return p==='pass';
-    if(p==='pass')return false;
-    if(wlUI.f==='today')return p==='add';
-    if(wlUI.f==='unchecked')return r.checked!==t;
-    return true;
+    return wlUI.f!=='today'||wlPick(r)==='add';
   });
 }
 function wlTyping(){var a=document.activeElement;return!!(a&&a.matches&&a.matches('[data-wlf],[data-wlday],[data-wl],[data-wle],[data-wca]'))}
@@ -1740,13 +1734,13 @@ async function wcSync(){
 }
 
 /* ---------- view ---------- */
-function wlApHtml(r){if(!wlAplus(r))return'';var e=wlEarn(r),w=e&&e.eff<=1?' <span class="loss" title="Earnings '+(e.n===0?'today':'within 1 day')+'">⚠</span>':'';return(r.checked===today()?'<span class="pill win">A+</span>':'<span class="pill even" title="Not checked today">A+?</span>')+w}
+function wlApHtml(r){if(!wlAplus(r))return'';var e=wlEarn(r),w=e&&e.eff<=1?' <span class="loss" title="Earnings '+(e.n===0?'today':'within 1 day')+'">⚠</span>':'';return'<span class="pill win">A+</span>'+w}
 function wlDD(r,f,cls,opts,dis){
   var v=r[f]||'',col=WL_COL[f][v]||'inherit';
   return'<select class="'+cls+'" data-wls="'+f+'" data-id="'+r.id+'" style="color:'+col+'"'+(dis?' disabled':'')+' aria-label="'+f+' for '+esc(r.ticker)+'"><option value="">—</option>'+opts.map(function(o){return'<option value="'+o[0]+'"'+(v===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>';
 }
 function wlTr(r){
-  var t=today(),st=wlPick(r),fresh=r.checked===t,can=wlCanAt(r),id=r.id;
+  var t=today(),st=wlPick(r)==='add'?'add':'',fresh=r.checked===t,can=wlCanAt(r),id=r.id;
   var cl=(wlUI.sel===id?'wlon ':'')+(wlAplus(r)?'wlA':'');
   return'<tr data-wlsel="'+id+'"'+(cl.trim()?' class="'+cl.trim()+'"':'')+'>'+
     '<td class="sym"><button class="btn link wltk" data-act="wlhist" data-t="'+esc(r.ticker)+'" title="See history">'+esc(r.ticker)+'</button></td>'+wlEarnTd(r)+
@@ -1755,14 +1749,13 @@ function wlTr(r){
     '<td><input class="wllv" data-wlf="level" data-id="'+id+'" inputmode="decimal" autocomplete="off" value="'+esc(r.level)+'" placeholder="—" aria-label="Level for '+esc(r.ticker)+'"></td>'+
     '<td>'+wlDD(r,'at','wsat',WL_ATS,!can)+(r.at==='Fail'&&can?' <button class="btn link" data-act="wlfailclear" data-id="'+id+'">Clear setup</button>':'')+'</td>'+
     '<td class="wlwtd"><input class="wlwt" data-wlf="waiting" data-id="'+id+'" autocomplete="off" value="'+esc(r.waiting)+'" placeholder="What has to happen first" aria-label="Waiting for, '+esc(r.ticker)+'"></td>'+
-    '<td style="white-space:nowrap"><select class="wspk" data-wls="pick" data-id="'+id+'" style="color:'+(st==='add'?'var(--win)':st==='pass'?'var(--muted)':'inherit')+'" aria-label="Today, '+esc(r.ticker)+'"><option value="">—</option><option value="add"'+(st==='add'?' selected':'')+'>Add</option><option value="pass"'+(st==='pass'?' selected':'')+'>Pass</option></select> <span class="wlap">'+wlApHtml(r)+'</span>'+wlTodayExtra(r,st,fresh)+'</td>'+
+    '<td style="white-space:nowrap"><select class="wspk" data-wls="pick" data-id="'+id+'" style="color:'+(st==='add'?'var(--win)':'inherit')+'" aria-label="Today, '+esc(r.ticker)+'"><option value="">—</option><option value="add"'+(st==='add'?' selected':'')+'>Add</option></select> <span class="wlap">'+wlApHtml(r)+'</span>'+wlTodayExtra(r,st,fresh)+'</td>'+
     '<td style="text-align:right;white-space:nowrap">'+(wlHasSetup(r)?'<button class="icon" data-act="wlclear" data-id="'+id+'" aria-label="Clear the setup for '+esc(r.ticker)+'" title="Clear setup">'+WL_ERASE+'</button>':'')+'<button class="icon" data-act="wldel" data-id="'+id+'" aria-label="Remove '+esc(r.ticker)+'">'+ICON.trash+'</button></td></tr>';
 }
 function wlTodayExtra(r,st,fresh){
   if(st==='add'){var c=wc.cards[wcKey(today(),r.ticker)]||{};return' <span class="wlci'+(c.pre?' on':'')+'" title="Pre-market chart '+(c.pre?'added':'missing')+'">☀</span><span class="wlci'+(c.post?' on':'')+'" title="After-close chart '+(c.post?'added':'missing')+'">☾</span>'}
-  if(st)return'';
   if(wcOpenPlan(r))return' <span class="pill warn" title="Last result was Not yet">⏳ open plan</span>';
-  return' <span class="wllast">'+(fresh?'checked today':r.checked?'last '+md(r.checked):'never')+'</span>';
+  return'';
 }
 function wlPatch(r){
   var tr=document.querySelector('tr[data-wlsel="'+r.id+'"]');if(!tr)return;
@@ -1777,7 +1770,7 @@ function wlDayRow(label,k,d){
 function wlHelp(){
   var rows=[
     ['Daily routine','Set each ticker to Add or Pass in the Today column. Setups carry over from day to day; Add and Pass reset each morning.'],
-    ['Keyboard','↑ ↓ select a row · 1–4 direction · D DBL break · L level · 5–8 at level · W waiting for · A add · P pass · Enter or Esc leaves a field.'],
+    ['Keyboard','↑ ↓ select a row · 1–4 direction · D DBL break · L level · 5–8 at level · W waiting for · A add or remove · Enter or Esc leaves a field.'],
     ['Earnings','Green: 2–5 trading days away. Red: today or tomorrow (☀ before the open counts one day earlier). Weekends and market holidays are skipped.'],
     ['Plan result','Worked or Failed says if the setup was right. Taken says if you traded it. Not taken + Worked counts as Missed, Not taken + Failed counts as a Good skip. Taken is set to Yes on its own when you log the trade with Trade taken.'],
     ['Clearing a setup','The morning after a card gets Worked or Failed, that row\'s direction, DBL break, level, at level and plan are cleared. Not yet and Didn\'t trigger carry over. The eraser on a row clears it any time; that day\'s card keeps the plan.'],
@@ -1793,15 +1786,15 @@ VIEWS.watchlist=function(){
   wlAutoClear();wcLive();var t=today(),day=wlDay(),list=wlList(),N=wl.rows.length;
   if(!list.some(function(r){return r.id===wlUI.sel})){var u=list.find(function(r){return r.checked!==t})||list[0];wlUI.sel=u?u.id:null}
   function count(fn){return wl.rows.filter(fn).length}
-  var nChk=count(function(r){return r.checked===t}),nAdd=count(function(r){return wlPick(r)==='add'}),nPass=count(function(r){return wlPick(r)==='pass'}),nAp=count(function(r){return wlAplus(r)&&r.checked===t});
-  var h='<div class="top"><div><h1>Watchlist</h1><p class="sub">'+(N&&nChk===N?'<span class="win">All '+N+' checked today ✓</span>':nChk+' of '+N+' checked today')+' · '+nAdd+' on today\'s list'+(nAp?' · <span class="win">'+nAp+' A+</span>':'')+'<span id="wlcloud">'+(wlCloud?' · '+esc(wlCloud):'')+'</span></p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="wlearn">Refresh earnings</button><button class="btn" data-act="wlcopy" title="Copy a text summary of the day shown below for Discord">'+(wlUI.cq&&wlUI.cq.d===(wlUI.pd||t)?'Copy part '+(wlUI.cq.i+1)+' of '+wlUI.cq.parts.length:'Copy text')+'</button></div></div>';
+  var nAdd=count(function(r){return wlPick(r)==='add'}),nAp=count(function(r){return wlAplus(r)});
+  var h='<div class="top"><div><h1>Watchlist</h1><p class="sub">'+N+' tickers · '+nAdd+' on today\'s list'+(nAp?' · <span class="win">'+nAp+' A+</span>':'')+'<span id="wlcloud">'+(wlCloud?' · '+esc(wlCloud):'')+'</span></p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="wlearn">Refresh earnings</button><button class="btn" data-act="wlcopy" title="Copy a text summary of the day shown below for Discord">'+(wlUI.cq&&wlUI.cq.d===(wlUI.pd||t)?'Copy part '+(wlUI.cq.i+1)+' of '+wlUI.cq.parts.length:'Copy text')+'</button></div></div>';
   h+='<div class="panel" style="padding:10px 18px;margin-bottom:14px">'+wlDayRow('Any major news?','news',day)+wlEarnRow()+'</div>';
-  h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><div class="seg" role="group" aria-label="Filter">'+[['all','All',N-nPass],['today','Today\'s list',nAdd],['unchecked','Not checked',N-nChk],['skipped','Skipped',nPass]].map(function(c){return'<button class="chip'+(wlUI.f===c[0]?' on':'')+'" data-act="wlfilter" data-v="'+c[0]+'">'+c[1]+' ('+c[2]+')</button>'}).join('')+'</div>'+
+  h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><div class="seg" role="group" aria-label="Filter">'+({today:'Nothing added yet. Press Add on a ticker.'}[wlUI.f].map(function(c){return'<button class="chip'+(wlUI.f===c[0]?' on':'')+'" data-act="wlfilter" data-v="'+c[0]+'">'+c[1]+' ('+c[2]+')</button>'}).join('')+'</div>'+
     '<div class="seg" role="group" aria-label="Sort">'+[['group','By group'],['az','A-Z']].map(function(o){var on=(o[0]==='az')===wlAZ();return'<button class="chip'+(on?' on':'')+'" data-act="wlorder" data-v="'+o[0]+'" aria-pressed="'+on+'">'+o[1]+'</button>'}).join('')+'</div></div>';
   h+='<div class="panel tablewrap"><table class="tbl wlt"><thead><tr><th>Ticker</th><th>Earnings</th><th>Direction</th><th>DBL break</th><th>Level</th><th>At level</th><th>Waiting for</th><th>Today</th><th></th></tr></thead><tbody>';
   var lastG=null;
   list.forEach(function(r){if(!wlAZ()&&r.group!==lastG){lastG=r.group;h+='<tr class="gh"><td colspan="9">'+esc(r.group)+'</td></tr>'}h+=wlTr(r)});
-  if(!list.length)h+='<tr><td colspan="9" class="mut" style="text-align:center;padding:24px">'+({today:'Nothing added yet. Press Add on a ticker.',unchecked:'Everything is checked for today ✓',skipped:'Nothing passed today.'}[wlUI.f]||'No tickers yet.')+'</td></tr>';
+  if(!list.length)h+='<tr><td colspan="9" class="mut" style="text-align:center;padding:24px">'+({today:'Nothing added yet. Press Add on a ticker.'}[wlUI.f]||'No tickers yet.')+'</td></tr>';
   h+='</tbody></table></div>';
   var gs=Array.from(new Set(wl.rows.map(function(r){return r.group})));
   h+='<datalist id="wlgroups">'+gs.map(function(g){return'<option value="'+esc(g)+'">'}).join('')+'</datalist><div class="fbar" style="margin-top:12px"><input data-wl="ntick" placeholder="Ticker" aria-label="New ticker" style="text-transform:uppercase"><input data-wl="ngrp" list="wlgroups" placeholder="Group" aria-label="Group"><button class="btn sm" data-act="wladd">Add ticker</button></div>';
@@ -1817,13 +1810,13 @@ function wlSet(r,f,v){
   wlUI.sel=r.id;r.updatedAt=Date.now();wlPersist();render();
 }
 function wlDecide(kind){
-  var r=wlCur();if(!r||wlPick(r)===kind)return;
-  var t=today(),before=wlList(),idx=before.findIndex(function(x){return x.id===r.id}),prev={pick:r.pick,pickDate:r.pickDate,checked:r.checked};
-  r.pick=kind;r.pickDate=t;r.checked=t;r.updatedAt=Date.now();
-  var nxt=null;for(var i=1;i<=before.length;i++){var c=before[(idx+i)%before.length];if(c.id!==r.id&&c.checked!==t){nxt=c;break}}
-  wlUI.sel=nxt?nxt.id:null;
+  var r=wlCur();if(!r)return;
+  var t=today(),before=wlList(),idx=before.findIndex(function(x){return x.id===r.id}),prev={pick:r.pick,pickDate:r.pickDate},on=wlPick(r)==='add';
+  if(on){r.pick='';r.pickDate=''}else{r.pick='add';r.pickDate=t}
+  r.updatedAt=Date.now();
+  if(!on&&wlUI.f!=='today'){var nxt=before[idx+1];wlUI.sel=nxt?nxt.id:r.id}
   wlPersist();render();wlScroll();
-  toast(r.ticker+(kind==='add'?' added to today\'s list':' passed for today'),function(){r.pick=prev.pick;r.pickDate=prev.pickDate;r.checked=prev.checked;r.updatedAt=Date.now();wlUI.sel=r.id;wlPersist();render()});
+  toast(r.ticker+(on?' removed from today\'s list':' added to today\'s list'),function(){r.pick=prev.pick;r.pickDate=prev.pickDate;r.updatedAt=Date.now();wlUI.sel=r.id;wlPersist();render()});
 }
 function wlMove(d){var list=wlList();if(!list.length)return;var i=list.findIndex(function(x){return x.id===wlUI.sel});wlUI.sel=list[(i+d+list.length)%list.length].id;render();wlScroll()}
 
@@ -1938,7 +1931,7 @@ document.addEventListener('keydown',function(e){
   else if(k==='d')wlSet(r,'dbl',r.dbl==='Yes'?'No':'Yes');
   else if(k==='l'||k==='w'){var tr=document.querySelector('tr[data-wlsel="'+r.id+'"]'),inp=tr&&tr.querySelector('[data-wlf="'+(k==='l'?'level':'waiting')+'"]');if(inp&&!inp.disabled)inp.focus()}
   else if(k==='a')wlDecide('add');
-  else if(k==='p')wlDecide('pass');
+['Daily routine','Set a ticker to Add in the Today column to put it on today\'s list. Setups carry over from day to day; Add resets each morning.'],
   else return;
   e.preventDefault();
 });

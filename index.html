@@ -1507,6 +1507,7 @@ document.head.insertAdjacentHTML('beforeend','<style>'+
 '.wlt .wllast{font-size:11.5px;color:var(--muted);margin-left:4px}'+
 '.wlt .wltk{padding:0;font-weight:600;color:var(--ink);font-size:14px}.wlt .wltk:hover{color:var(--accent);text-decoration:underline}'+
 '.wlci{font-size:13px;color:var(--line2);margin-left:3px}.wlci.on{color:var(--accent)}'+
+'.wcfav{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:var(--line2);padding:0 3px;font-family:inherit}.wcfav:hover{color:var(--gold)}.wcfav.on{color:var(--gold)}'+
 '.wchead{margin-top:24px;flex-wrap:wrap;gap:10px}.wcdays{display:flex;align-items:center;gap:10px}.wcsum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ink2)}'+
 '.wcards{display:grid;gap:12px;margin-top:10px}.wcard{padding:14px 16px}.wcard.wlA{box-shadow:inset 3px 0 0 var(--win)}'+
 '.wch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}'+
@@ -1755,7 +1756,7 @@ function wlTr(r){
     '<td style="text-align:right;white-space:nowrap">'+(wlHasSetup(r)?'<button class="icon" data-act="wlclear" data-id="'+id+'" aria-label="Clear the setup for '+esc(r.ticker)+'" title="Clear setup">'+WL_ERASE+'</button>':'')+'<button class="icon" data-act="wldel" data-id="'+id+'" aria-label="Remove '+esc(r.ticker)+'">'+ICON.trash+'</button></td></tr>';
 }
 function wlTodayExtra(r,st){
-  if(st==='add'){var c=wc.cards[wcKey(today(),r.ticker)]||{};return' <span class="wlci'+(c.pre?' on':'')+'" title="Pre-market chart '+(c.pre?'added':'missing')+'">☀</span><span class="wlci'+(c.post?' on':'')+'" title="After-close chart '+(c.post?'added':'missing')+'">☾</span>'}
+  if(st==='add'){var k=wcKey(today(),r.ticker),c=wc.cards[k]||{};return' '+wcFavBtn(c,k)+'<span class="wlci'+(c.pre?' on':'')+'" title="Pre-market chart '+(c.pre?'added':'missing')+'">☀</span><span class="wlci'+(c.post?' on':'')+'" title="After-close chart '+(c.post?'added':'missing')+'">☾</span>'}
   if(wcOpenPlan(r))return' <span class="pill warn" title="Last result was Not yet">⏳ open plan</span>';
   return'';
 }
@@ -1777,6 +1778,7 @@ function wlHelp(){
     ['Plan result','Worked or Failed says if the setup was right. Taken says if you traded it. Not taken + Worked counts as Missed, Not taken + Failed counts as a Good skip. Taken is set to Yes on its own when you log the trade with Trade taken.'],
     ['Clearing a setup','The morning after a card gets Worked or Failed, that row\'s direction, DBL break, level, at level and plan are cleared. Not yet and Didn\'t trigger carry over. The eraser on a row clears it any time; that day\'s card keeps the plan.'],
     ['Charts','Click the ☀ or ☾ box on a card, then paste with Ctrl+V. If no box is selected, the paste goes to ☀ before 9:30am and ☾ after 4pm. Cards and charts sync to your account and are deleted after 7 days. Plan results stay in the summary line.'],
+    ['Top picks','Click ☆ on up to two tickers on today\'s list to mark your favorite setups of the day. They show first on the cards and in the Discord post, and the Plans line counts how many worked.'],
     ['History','Click a ticker name to see its past plans, charts and results.'],
     ['Sharing','Copy text posts the day summary to Discord. Copy image on a card shares that ticker with its charts.']
   ];
@@ -1969,7 +1971,7 @@ var WC_RES=[['worked','✓ Worked','win'],['failed','✗ Failed','loss'],['notye
 function wcTaken(c,k){if(wcTrade(k||wcKey(c.date,c.ticker)))return'yes';return c.taken==='yes'||c.taken==='no'?c.taken:''}
 /* older cards used Missed as a result: it becomes Worked + Not taken */
 function wcNormCard(c){if(c&&c.result==='missed'){c.result='worked';c.taken='no'}return c}
-function wcNormCode(code){return code&&code.charAt(0)==='m'?'wn'+(code.indexOf('+')>-1?'+':''):code}
+function wcNormCode(code){return code&&code.charAt(0)==='m'?'wn'+(code.indexOf('+')>-1?'+':'')+(code.indexOf('*')>-1?'*':''):code}
 function wcNormDone(){Object.keys(wc.done).forEach(function(mo){var d=wc.done[mo];Object.keys(d).forEach(function(k){d[k]=wcNormCode(d[k])})})}
 var WC_SLOTS={setup:'Setup · zoomed out',pre:'☀ Before',post:'☾ After'};
 function wcRes(v){return WC_RES.find(function(x){return x[0]===v})||null}
@@ -1981,7 +1983,7 @@ function wcSave(){wcStamp();clearTimeout(wcT);wcT=setTimeout(function(){dbPut('k
 function wcLoad(){return dbGet('kv','wlcards').then(function(s){if(s&&s.cards){wc.cards=s.cards;wc.days=s.days||{};wc.cleaned=s.cleaned||'';wc.done=s.done||{};wc.up=s.up||{};wc.del=s.del||[];wc.autoClr=s.autoClr||''}wcNormDone();Object.keys(wc.cards).forEach(function(k){wcSig[k]=wcCardSig(wc.cards[k]);wcNormCard(wc.cards[k])});wcClean()},function(){})}
 /* results kept for the summary line after a card is deleted: w or f, then t (taken) or n (not taken) if set, then + for A+ */
 var WC_CODE={worked:'w',failed:'f'};
-function wcCodeOf(c,k){var r=c.added&&WC_CODE[c.result];if(!r)return'';var tk=wcTaken(c,k);return r+(tk==='yes'?'t':tk==='no'?'n':'')+(c.aplus?'+':'')}
+function wcCodeOf(c,k){var r=c.added&&WC_CODE[c.result];if(!r)return'';var tk=wcTaken(c,k);return r+(tk==='yes'?'t':tk==='no'?'n':'')+(c.aplus?'+':'')+(c.fav?'*':'')}
 function wcMonthOf(k){return k.slice(0,7)}
 function wcIsDone(k){var d=wc.done[wcMonthOf(k)];return!!(d&&d[k])}
 function wcArchive(k){
@@ -2016,17 +2018,18 @@ function wcLive(){
   if(ch)wcSave();
 }
 function wcAll(){return Object.keys(wc.cards).map(function(k){return wc.cards[k]})}
-function wcFor(d){return wcAll().filter(function(c){return c.date===d&&c.added}).sort(function(a,b){return(b.aplus?1:0)-(a.aplus?1:0)||String(a.group).localeCompare(String(b.group))||a.ticker.localeCompare(b.ticker)})}
+function wcFor(d){return wcAll().filter(function(c){return c.date===d&&c.added}).sort(function(a,b){return(b.fav?1:0)-(a.fav?1:0)||(b.aplus?1:0)-(a.aplus?1:0)||String(a.group).localeCompare(String(b.group))||a.ticker.localeCompare(b.ticker)})}
 function wcHist(tk){return wcAll().filter(function(c){return c.ticker===tk&&c.added}).sort(function(a,b){return b.date.localeCompare(a.date)})}
 function wcOpenPlan(r){var t=today(),l=wcHist(r.ticker).filter(function(c){return c.date<t})[0];return!!(l&&l.result==='notyet')}
 /* plan results by month: kept results plus this week's cards */
 function wcMonths(){
   var out={};
   function add(mo,code){
-    code=wcNormCode(code);var g=out[mo]=out[mo]||{w:0,f:0,tw:0,tf:0,nw:0,nf:0,aw:0,af:0},r=code.charAt(0),tk=code.charAt(1),ap=code.indexOf('+')>-1;
+    code=wcNormCode(code);var g=out[mo]=out[mo]||{w:0,f:0,tw:0,tf:0,nw:0,nf:0,aw:0,af:0,pw:0,pf:0},r=code.charAt(0),tk=code.charAt(1),ap=code.indexOf('+')>-1,fv=code.indexOf('*')>-1;
     if(r!=='w'&&r!=='f')return;g[r]++;
     if(tk==='t')g['t'+r]++;else if(tk==='n')g['n'+r]++;
     if(ap){if(r==='f')g.af++;else g.aw++}
+    if(fv){if(r==='f')g.pf++;else g.pw++}
   }
   Object.keys(wc.done).forEach(function(mo){Object.keys(wc.done[mo]).forEach(function(k){add(mo,wc.done[mo][k])})});
   Object.keys(wc.cards).forEach(function(k){var code=wcCodeOf(wc.cards[k],k);if(code&&!wcIsDone(k))add(wcMonthOf(k),code)});
@@ -2049,7 +2052,7 @@ function wcSummary(){
   else if(per==='all')inScope=function(){return true};
   else if(per.charAt(0)==='M')inScope=function(m){return m===per.slice(1)};
   else inScope=function(m){return m.slice(0,4)===per.slice(1)};
-  var K=['w','f','tw','tf','nw','nf','aw','af'],mos=Object.keys(M).filter(inScope),g={};K.forEach(function(x){g[x]=0});
+  var K=['w','f','tw','tf','nw','nf','aw','af','pw','pf'],mos=Object.keys(M).filter(inScope),g={};K.forEach(function(x){g[x]=0});
   mos.forEach(function(m){K.forEach(function(x){g[x]+=M[m][x]||0})});
   var sel='<select data-wcper="1" aria-label="Plan results period" style="width:auto;padding:4px 8px;font-size:13px">'+wcPerOptions(M)+'</select>';
   var n=g.w+g.f,tk=g.tw+g.tf,txt;
@@ -2059,7 +2062,8 @@ function wcSummary(){
       (tk?' · <span title="Setups you traded">Taken '+tk+' ('+g.tw+' worked)</span>':'')+
       (g.nw?' · <span class="loss" title="Not taken, and the setup worked">Missed '+g.nw+'</span>':'')+
       (g.nf?' · <span class="win" title="Not taken, and the setup failed">Good skips '+g.nf+'</span>':'')+
-      (g.aw+g.af?' · A+ '+g.aw+'/'+(g.aw+g.af):'');
+      (g.aw+g.af?' · A+ '+g.aw+'/'+(g.aw+g.af):'')+
+      (g.pw+g.pf?' · <span title="Top picks that worked">⭐ Top picks '+g.pw+'/'+(g.pw+g.pf)+'</span>':'');
     if(per==='year'||per==='all'||per.charAt(0)==='Y'){
       var q=mos.filter(function(m){var x=M[m];return x.w+x.f>=5}).sort(function(a,b){return wcPctOf(M[b])-wcPctOf(M[a])||a.localeCompare(b)});
       if(q.length>=2){var yr=per==='all';txt+=' · Best: '+wcMonLabel(q[0],yr)+' '+wcPctOf(M[q[0]])+'% · Worst: '+wcMonLabel(q[q.length-1],yr)+' '+wcPctOf(M[q[q.length-1]])+'%'}
@@ -2070,6 +2074,13 @@ function wcSummary(){
 function wcSetup(c){var a=[],lv=String(c.level||'').trim();if(c.dir)a.push(WL_DIRL[c.dir]);if(c.dbl)a.push('DBL break '+(c.dbl==='Yes'?'✓':'✗'));if(lv)a.push('Level '+lv);if(lv&&c.at)a.push('At level '+c.at);return a.join(' · ')}
 function wcRowId(tk){var r=wl&&wl.rows.find(function(x){return x.ticker===tk});return r?r.id:''}
 
+/* ---------- top picks: up to two favorite setups a day ---------- */
+function wcFavBtn(c,k){if(!c||!c.date)return'';var on=!!c.fav;return'<button class="wcfav'+(on?' on':'')+'" data-act="wcfav" data-ck="'+esc(k)+'" aria-pressed="'+on+'" title="'+(on?'Top pick · click to remove':'Mark as a top pick (up to two a day)')+'" aria-label="'+(on?'Remove top pick ':'Mark top pick ')+esc(c.ticker)+'">'+(on?'★':'☆')+'</button>'}
+ACT.wcfav=function(b){
+  var c=wc.cards[b.dataset.ck];if(!c)return;
+  if(!c.fav&&wcFor(c.date).filter(function(x){return x.fav}).length>=2){toast('Two top picks already. Remove one first');return}
+  c.fav=!c.fav;wcSave();render();
+};
 /* ---------- card view ---------- */
 function wcBox(c,slot){
   var k=wcKey(c.date,c.ticker),id=c[slot],on=wlUI.tgt&&wlUI.tgt.k===k&&wlUI.tgt.s===slot,lab=WC_SLOTS[slot];
@@ -2098,7 +2109,7 @@ ACT.wctrade=function(b){
 };
 function wcCard(c,live,day){
   var k=wcKey(c.date,c.ticker),res=wcRes(c.result),rid=live?wcRowId(c.ticker):'';
-  return'<div class="panel wcard'+(c.aplus?' wlA':'')+'" data-rid="'+rid+'"><div class="wch"><button class="btn link" data-act="wlhist" data-t="'+esc(c.ticker)+'" style="padding:0;font-size:16px;font-weight:600" title="See history">'+esc(c.ticker)+'</button>'+(c.aplus?'<span class="pill win">A+</span>':'')+'<span class="k">'+esc(wcSetup(c)||'No setup marked')+'</span>'+(c.earn?'<span class="pill '+(c.ecls||'even')+'">Earnings '+esc(c.earn)+'</span>':'')+(live||day?'':'<span class="k" style="margin-left:auto">'+esc(wlLongDate(c.date))+'</span>')+wcTradeHtml(c,k,live||day)+'<button class="btn sm" data-act="wccopy" data-ck="'+esc(k)+'">Copy image</button></div>'+
+  return'<div class="panel wcard'+(c.aplus?' wlA':'')+'" data-rid="'+rid+'"><div class="wch"><button class="btn link" data-act="wlhist" data-t="'+esc(c.ticker)+'" style="padding:0;font-size:16px;font-weight:600" title="See history">'+esc(c.ticker)+'</button>'+wcFavBtn(c,k)+(c.aplus?'<span class="pill win">A+</span>':'')+'<span class="k">'+esc(wcSetup(c)||'No setup marked')+'</span>'+(c.earn?'<span class="pill '+(c.ecls||'even')+'">Earnings '+esc(c.earn)+'</span>':'')+(live||day?'':'<span class="k" style="margin-left:auto">'+esc(wlLongDate(c.date))+'</span>')+wcTradeHtml(c,k,live||day)+'<button class="btn sm" data-act="wccopy" data-ck="'+esc(k)+'">Copy image</button></div>'+
     '<div class="wcimgs wc3">'+wcBox(c,'setup')+wcBox(c,'pre')+wcBox(c,'post')+'</div>'+
     '<div class="wcn"><label class="f"><span>☀ Plan</span>'+(rid?'<input data-wlf="waiting" data-id="'+rid+'" value="'+esc(c.plan||'')+'" placeholder="What has to happen first" autocomplete="off">':'<div class="wcplan">'+(c.plan?esc(c.plan):'<span class="mut">No plan written</span>')+'</div>')+'</label>'+
     '<label class="f"><span>☾ After</span><input data-wca="after" data-ck="'+esc(k)+'" value="'+esc(c.after||'')+'" placeholder="What actually happened" autocomplete="off"></label>'+
@@ -2188,7 +2199,7 @@ function wcTextParts(d){
   cards.forEach(function(c){
     var dot={up:'🟢 ',down:'🔴 ',rup:'🟡 ',rdown:'🟡 '}[c.dir]||'',res=wcRes(c.result),su=wcSetup(c).replace('DBL break','DBL');
     if(c.earn)su+=(su?' · ':'')+'Earnings '+c.earn;
-    var l=[dot+'**'+c.ticker+'**'+(c.aplus?' `A+`':'')+(su?' — '+wcEsc(su):'')];
+    var l=[dot+(c.fav?'⭐ ':'')+'**'+c.ticker+'**'+(c.fav?' `Top pick`':'')+(c.aplus?' `A+`':'')+(su?' — '+wcEsc(su):'')];
     l.push('↳ Plan: '+(c.plan?wcEsc(c.plan):'—'));
     var tk=wcTaken(c);
     if(c.after||res||tk)l.push('↳ After: '+(c.after?wcEsc(c.after):'—')+(res?' · **'+res[1]+'**':'')+(tk==='yes'?' · Taken':tk==='no'?' · Not taken':''));
@@ -2242,6 +2253,7 @@ async function watchCardImage(c){
   ctx.fillStyle=CARD.mut;cardFont(ctx,24,500,1);ctx.fillText(wlLongDate(c.date),P+160,160);
   ctx.textAlign='right';ctx.fillStyle=CARD.ink;cardFont(ctx,64,800,1);ctx.fillText(c.ticker,W-P,112);var tw=ctx.measureText(c.ticker).width;
   if(c.aplus){cardFont(ctx,26,800,2);var aw=ctx.measureText('A+').width+28;ctx.strokeStyle=CARD.gold;ctx.lineWidth=2;rrect(ctx,W-P-tw-24-aw,74,aw,44,22);ctx.stroke();ctx.fillStyle=CARD.gold;ctx.textAlign='center';ctx.fillText('A+',W-P-tw-24-aw/2,105);ctx.textAlign='right'}
+  if(c.fav){ctx.fillStyle=CARD.gold;cardFont(ctx,24,800,6);ctx.fillText('★ TOP PICK',W-P,164)}
   ctx.strokeStyle=CARD.gold;ctx.globalAlpha=.45;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(P,HEAD-18);ctx.lineTo(W-P,HEAD-18);ctx.stroke();ctx.globalAlpha=1;
   ctx.textAlign='left';var y=HEAD+20;
   ctx.fillStyle=CARD.mut;cardFont(ctx,26,500,0);ctx.fillText((wcSetup(c)||'No setup marked')+(c.earn?'  ·  Earnings '+c.earn:''),P,y);y+=36;
